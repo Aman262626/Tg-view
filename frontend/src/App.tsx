@@ -210,7 +210,7 @@ function App() {
     try {
       const res = await fetch(`${API_BASE}/api/tg-auth/verify`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ api_id: parseInt(apiId), api_hash: apiHash, phone, code: otpCode, phone_code_hash: phoneCodeHash, password: password || twoFaPassword || undefined }),
+        body: JSON.stringify({ api_id: parseInt(apiId), api_hash: apiHash, phone, code: otpCode, phone_code_hash: phoneCodeHash, session_string: sessionString, password: password || twoFaPassword || undefined }),
       })
       const data = await res.json()
       if (data.success) {

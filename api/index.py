@@ -229,6 +229,7 @@ class TgAuthVerifyRequest(BaseModel):
     phone: str
     code: str
     phone_code_hash: str
+    session_string: str
     password: Optional[str] = None
 
 
@@ -265,7 +266,7 @@ async def tg_auth_send_code(req: TgAuthSendCodeRequest):
 @app.post("/api/tg-auth/verify")
 async def tg_auth_verify(req: TgAuthVerifyRequest):
     try:
-        client = TelegramClient(StringSession(req.phone_code_hash), req.api_id, req.api_hash)
+        client = TelegramClient(StringSession(req.session_string), req.api_id, req.api_hash)
         await client.connect()
 
         try:
