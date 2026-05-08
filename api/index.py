@@ -312,19 +312,56 @@ async def send_reactions(req: TgReactionRequest):
 
         reaction_objects = [types.ReactionEmoji(emoticon=r) for r in req.reactions]
 
-        await client(functions.messages.SendReactionRequest(
-            peer=entity,
-            msg_id=msg_id,
-            big=True,
-            add_to_recent=True,
-            reaction=reaction_objects,
-        ))
+        try:
+            await client(functions.messages.SendReactionRequest(
+                peer=entity,
+                msg_id=msg_id,
+                big=True,
+                add_to_recent=True,
+                reaction=reaction_objects,
+            ))
+            await client.disconnect()
+            return {
+                "success": True,
+                "message": f"Sent {len(req.reactions)} reaction(s) to {channel}/{msgid}",
+                "reactions_sent": req.reactions,
+                "failed_reactions": [],
+            }
+        except Exception:
+            pass
+
+        successful_reactions: list[str] = []
+        failed_reactions: list[str] = []
+
+        for r in req.reactions:
+            try:
+                attempt = successful_reactions + [r]
+                objs = [types.ReactionEmoji(emoticon=e) for e in attempt]
+                await client(functions.messages.SendReactionRequest(
+                    peer=entity,
+                    msg_id=msg_id,
+                    big=True,
+                    add_to_recent=True,
+                    reaction=objs,
+                ))
+                successful_reactions.append(r)
+            except Exception:
+                failed_reactions.append(r)
 
         await client.disconnect()
+
+        if successful_reactions:
+            return {
+                "success": True,
+                "message": f"Sent {len(successful_reactions)} reaction(s) to {channel}/{msgid}",
+                "reactions_sent": successful_reactions,
+                "failed_reactions": failed_reactions,
+            }
         return {
-            "success": True,
-            "message": f"Sent {len(req.reactions)} reaction(s) to {channel}/{msgid}",
-            "reactions_sent": req.reactions,
+            "success": False,
+            "error": "Could not send any reactions. The message may have reached the maximum unique reaction limit.",
+            "reactions_sent": [],
+            "failed_reactions": failed_reactions,
         }
     except Exception as e:
         return {"success": False, "error": str(e)}

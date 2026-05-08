@@ -245,8 +245,14 @@ function App() {
       if (data.success) {
         addReactionLog(`${data.message}`, 'success')
         addReactionLog(`Reactions sent: ${data.reactions_sent.join(' ')}`, 'success')
+        if (data.failed_reactions && data.failed_reactions.length > 0) {
+          addReactionLog(`Failed reactions (max limit reached): ${data.failed_reactions.join(' ')}`, 'error')
+        }
       } else {
         addReactionLog(`Error: ${data.error}`, 'error')
+        if (data.failed_reactions && data.failed_reactions.length > 0) {
+          addReactionLog(`Failed reactions: ${data.failed_reactions.join(' ')}`, 'error')
+        }
         if (data.error?.includes('Session expired')) logout()
       }
     } catch (err) { addReactionLog(`Failed: ${err}`, 'error') }
