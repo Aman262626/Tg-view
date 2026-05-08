@@ -5,6 +5,8 @@ import asyncio
 import aiohttp
 import random
 from typing import Optional
+from telethon import TelegramClient, functions, types
+from telethon.sessions import StringSession
 
 app = FastAPI()
 
@@ -145,6 +147,186 @@ async def send_single_view(channel: str, msgid: str, proxy: str) -> dict:
                 return {"ok": False, "views": now_view}
     except Exception:
         return {"ok": False, "views": "?"}
+
+
+AVAILABLE_REACTIONS = [
+    {"emoji": "👍", "name": "Like"},
+    {"emoji": "👎", "name": "Dislike"},
+    {"emoji": "❤️", "name": "Heart"},
+    {"emoji": "🔥", "name": "Fire"},
+    {"emoji": "🥰", "name": "Love"},
+    {"emoji": "👏", "name": "Clap"},
+    {"emoji": "😁", "name": "Grin"},
+    {"emoji": "🤔", "name": "Think"},
+    {"emoji": "🤯", "name": "Mind Blown"},
+    {"emoji": "😱", "name": "Scream"},
+    {"emoji": "🤬", "name": "Angry"},
+    {"emoji": "😢", "name": "Cry"},
+    {"emoji": "🎉", "name": "Party"},
+    {"emoji": "🤩", "name": "Star Eyes"},
+    {"emoji": "🤮", "name": "Vomit"},
+    {"emoji": "💩", "name": "Poop"},
+    {"emoji": "🙏", "name": "Pray"},
+    {"emoji": "👌", "name": "OK"},
+    {"emoji": "🕊", "name": "Dove"},
+    {"emoji": "🤡", "name": "Clown"},
+    {"emoji": "🥱", "name": "Yawn"},
+    {"emoji": "🥴", "name": "Woozy"},
+    {"emoji": "😍", "name": "Heart Eyes"},
+    {"emoji": "🐳", "name": "Whale"},
+    {"emoji": "🌚", "name": "Moon"},
+    {"emoji": "🌭", "name": "Hotdog"},
+    {"emoji": "💯", "name": "100"},
+    {"emoji": "🤣", "name": "ROFL"},
+    {"emoji": "⚡️", "name": "Lightning"},
+    {"emoji": "🍌", "name": "Banana"},
+    {"emoji": "🏆", "name": "Trophy"},
+    {"emoji": "💔", "name": "Broken Heart"},
+    {"emoji": "🤨", "name": "Raised Brow"},
+    {"emoji": "😐", "name": "Neutral"},
+    {"emoji": "🍓", "name": "Strawberry"},
+    {"emoji": "🍾", "name": "Champagne"},
+    {"emoji": "💋", "name": "Kiss"},
+    {"emoji": "🖕", "name": "Middle Finger"},
+    {"emoji": "😈", "name": "Devil"},
+    {"emoji": "😴", "name": "Sleep"},
+    {"emoji": "😭", "name": "Sob"},
+    {"emoji": "🤓", "name": "Nerd"},
+    {"emoji": "👻", "name": "Ghost"},
+    {"emoji": "👀", "name": "Eyes"},
+    {"emoji": "🎃", "name": "Pumpkin"},
+    {"emoji": "🙈", "name": "See No Evil"},
+    {"emoji": "😇", "name": "Angel"},
+    {"emoji": "😘", "name": "Blow Kiss"},
+    {"emoji": "🤗", "name": "Hug"},
+    {"emoji": "🫡", "name": "Salute"},
+    {"emoji": "🤝", "name": "Handshake"},
+    {"emoji": "🎅", "name": "Santa"},
+    {"emoji": "🎄", "name": "Tree"},
+    {"emoji": "☃️", "name": "Snowman"},
+    {"emoji": "💅", "name": "Nail Polish"},
+    {"emoji": "🤪", "name": "Zany"},
+    {"emoji": "🗿", "name": "Moai"},
+    {"emoji": "🆒", "name": "Cool"},
+    {"emoji": "💘", "name": "Cupid"},
+    {"emoji": "🙊", "name": "Speak No Evil"},
+    {"emoji": "😎", "name": "Sunglasses"},
+    {"emoji": "👾", "name": "Alien"},
+    {"emoji": "🤷", "name": "Shrug"},
+    {"emoji": "😡", "name": "Rage"},
+]
+
+
+class TgAuthSendCodeRequest(BaseModel):
+    api_id: int
+    api_hash: str
+    phone: str
+
+
+class TgAuthVerifyRequest(BaseModel):
+    api_id: int
+    api_hash: str
+    phone: str
+    code: str
+    phone_code_hash: str
+    password: Optional[str] = None
+
+
+class TgReactionRequest(BaseModel):
+    api_id: int
+    api_hash: str
+    session_string: str
+    post_link: str
+    reactions: list[str]
+
+
+@app.get("/api/reactions")
+async def get_reactions():
+    return {"reactions": AVAILABLE_REACTIONS}
+
+
+@app.post("/api/tg-auth/send-code")
+async def tg_auth_send_code(req: TgAuthSendCodeRequest):
+    try:
+        client = TelegramClient(StringSession(), req.api_id, req.api_hash)
+        await client.connect()
+        result = await client.send_code_request(req.phone)
+        session_string = client.session.save()
+        await client.disconnect()
+        return {
+            "success": True,
+            "phone_code_hash": result.phone_code_hash,
+            "session_string": session_string,
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/tg-auth/verify")
+async def tg_auth_verify(req: TgAuthVerifyRequest):
+    try:
+        client = TelegramClient(StringSession(req.phone_code_hash), req.api_id, req.api_hash)
+        await client.connect()
+
+        try:
+            await client.sign_in(req.phone, req.code, phone_code_hash=req.phone_code_hash)
+        except Exception as e:
+            if "Two-steps verification" in str(e) or "SessionPasswordNeeded" in str(e.__class__.__name__):
+                if req.password:
+                    await client.sign_in(password=req.password)
+                else:
+                    await client.disconnect()
+                    return {"success": False, "needs_2fa": True, "error": "2FA password required"}
+            else:
+                raise
+
+        session_string = client.session.save()
+        me = await client.get_me()
+        await client.disconnect()
+        return {
+            "success": True,
+            "session_string": session_string,
+            "user": {"id": me.id, "first_name": me.first_name, "username": me.username},
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/send-reactions")
+async def send_reactions(req: TgReactionRequest):
+    channel, msgid = parse_telegram_link(req.post_link)
+    if not channel or not msgid:
+        return {"error": "Invalid Telegram post link. Use format: https://t.me/channel/123"}
+
+    try:
+        client = TelegramClient(StringSession(req.session_string), req.api_id, req.api_hash)
+        await client.connect()
+
+        if not await client.is_user_authorized():
+            await client.disconnect()
+            return {"error": "Session expired. Please login again."}
+
+        entity = await client.get_entity(channel)
+        msg_id = int(msgid)
+
+        reaction_objects = [types.ReactionEmoji(emoticon=r) for r in req.reactions]
+
+        await client(functions.messages.SendReactionRequest(
+            peer=entity,
+            msg_id=msg_id,
+            big=True,
+            add_to_recent=True,
+            reaction=reaction_objects,
+        ))
+
+        await client.disconnect()
+        return {
+            "success": True,
+            "message": f"Sent {len(req.reactions)} reaction(s) to {channel}/{msgid}",
+            "reactions_sent": req.reactions,
+        }
+    except Exception as e:
+        return {"success": False, "error": str(e)}
 
 
 @app.post("/api/send")
